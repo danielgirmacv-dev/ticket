@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Moon, Sun, Menu, LogOut, User, Settings, CheckCheck, Trash2, BellOff } from 'lucide-react';
+import { Bell, Moon, Sun, Menu, LogOut, User, Settings, CheckCheck, Trash2, BellOff, PlayCircle } from 'lucide-react';
+import { DemoVideoDialog } from '@/components/layout/DemoVideoDialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -48,6 +49,7 @@ const Header = ({ title, subtitle, onMenuClick }: HeaderProps) => {
     return false;
   });
   const [open, setOpen] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
 
   /* ── Sync dark mode on mount (default = light) ── */
   useEffect(() => {
@@ -145,6 +147,18 @@ const Header = ({ title, subtitle, onMenuClick }: HeaderProps) => {
 
       {/* Right — actions */}
       <div className="flex items-center gap-1 sm:gap-2">
+
+        {/* Video Demo */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setDemoOpen(true)}
+          className="gap-1.5 text-primary border-primary/25 hover:bg-primary/10 hover:text-primary px-2 sm:px-3"
+          title="Watch Video Demonstration"
+        >
+          <PlayCircle className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline text-xs font-medium">Watch Demo</span>
+        </Button>
 
         {/* Dark mode */}
         <Button
@@ -289,6 +303,7 @@ const Header = ({ title, subtitle, onMenuClick }: HeaderProps) => {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <DemoVideoDialog open={demoOpen} onOpenChange={setDemoOpen} />
     </header>
   );
 };

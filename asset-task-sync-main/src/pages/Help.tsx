@@ -20,7 +20,9 @@ import {
 import { useFaqs } from '@/hooks/useFaqs';
 import { useAuth } from '@/hooks/useAuth';
 import { Faq } from '@/integrations/laravel/client';
-import { HelpCircle, Loader2, Search, ArrowRight, KeyRound, Cpu, Wifi, ShieldAlert, BookOpen, LucideIcon } from 'lucide-react';
+import { HelpCircle, Loader2, Search, ArrowRight, KeyRound, Cpu, Wifi, ShieldAlert, BookOpen, LucideIcon, PlayCircle, ExternalLink } from 'lucide-react';
+import { DemoVideoDialog } from '@/components/layout/DemoVideoDialog';
+import { getDemoVideoForRole } from '@/lib/tutorials';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -79,6 +81,8 @@ export default function Help() {
   const { role } = useAuth();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [demoOpen, setDemoOpen] = useState(false);
+  const demoVideo = getDemoVideoForRole(role);
 
   const { data: faqs, isLoading } = useFaqs({
     search: search || undefined,
@@ -100,6 +104,33 @@ export default function Help() {
   return (
     <DashboardLayout title="Help Center" subtitle="Find answers before submitting a request">
       <div className="max-w-3xl mx-auto space-y-6">
+        {/* Video Demonstration Card */}
+        <Card className="border-primary/25 bg-gradient-to-r from-primary/5 via-background to-background">
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 font-semibold text-base">
+                <PlayCircle className="h-5 w-5 text-primary shrink-0" />
+                {demoVideo.title}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {demoVideo.description}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button size="sm" onClick={() => setDemoOpen(true)} className="gap-1.5">
+                <PlayCircle className="h-4 w-4" />
+                Watch Video
+              </Button>
+              <Button variant="outline" size="sm" asChild className="gap-1.5">
+                <a href={demoVideo.youtubeUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  YouTube
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -231,6 +262,7 @@ export default function Help() {
           </CardContent>
         </Card>
       </div>
+      <DemoVideoDialog open={demoOpen} onOpenChange={setDemoOpen} />
     </DashboardLayout>
   );
 }

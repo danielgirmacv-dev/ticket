@@ -19,7 +19,9 @@ import {
   Briefcase,
   HelpCircle,
   BookOpen,
+  PlayCircle,
 } from 'lucide-react';
+import { DemoVideoDialog } from '@/components/layout/DemoVideoDialog';
 import { eeccLogo } from '@/lib/branding';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -52,6 +54,7 @@ const Sidebar = ({
   onToggleCollapse,
 }: SidebarProps) => {
   const [internalCollapsed, setInternalCollapsed] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
   const isControlled = externalCollapsed !== undefined;
   const collapsed = isControlled ? externalCollapsed : internalCollapsed;
 
@@ -215,6 +218,47 @@ const Sidebar = ({
               </div>
             );
           })}
+
+          {/* Video Demonstration — available to all roles */}
+          <div className="space-y-1 pt-1">
+            {!collapsed && (
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/40 px-3.5 pt-3 pb-1">
+                Tutorial
+              </p>
+            )}
+            {collapsed ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose?.();
+                      setDemoOpen(true);
+                    }}
+                    className="flex items-center justify-center h-12 w-12 mx-auto rounded-xl text-[#b2e8f0] hover:text-white hover:bg-white/[0.10] transition-all duration-150"
+                    aria-label="Video Demo"
+                  >
+                    <PlayCircle className="h-[21px] w-[21px] shrink-0" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={12} className="bg-[#093d4a] text-white border-white/10 text-xs font-medium px-3 py-1.5 shadow-xl">
+                  Video Demo
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose?.();
+                  setDemoOpen(true);
+                }}
+                className="flex items-center h-12 w-full rounded-xl text-[15px] font-medium transition-all duration-150 group px-3.5 gap-3.5 text-[#b2e8f0] hover:text-white hover:bg-white/[0.10]"
+              >
+                <PlayCircle className="h-[21px] w-[21px] shrink-0 text-[#b2e8f0] group-hover:text-white transition-colors" />
+                <span className="flex-1 truncate text-left tracking-tight">Video Demo</span>
+              </button>
+            )}
+          </div>
         </nav>
 
         {/* User Info & Logout Footer - Anchored at bottom */}
@@ -271,6 +315,7 @@ const Sidebar = ({
           )}
         </button>
       </aside>
+      <DemoVideoDialog open={demoOpen} onOpenChange={setDemoOpen} />
     </TooltipProvider>
   );
 };
