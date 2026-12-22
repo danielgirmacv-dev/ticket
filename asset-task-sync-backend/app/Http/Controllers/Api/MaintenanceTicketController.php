@@ -398,24 +398,41 @@ class MaintenanceTicketController extends Controller
             return response()->json(['message' => 'Ticket cannot be assigned in current status'], 400);
         }
 
-        // Domain isolation: ensure tickets are assigned to appropriate technicians
+        // Domain isolation: ensure tickets are assigned to technicians belonging to that support team
         $technician = Profile::find($validated['assigned_technician_id']);
         if ($technician) {
-            $techDept = strtolower($technician->department ?? '');
-            $techName = strtolower($technician->name ?? '');
-            $techEmail = strtolower($technician->email ?? '');
-            $isSapTech = str_contains($techDept, 'sap') || str_contains($techDept, 'erp') || str_contains($techName, 'sap') || str_contains($techEmail, 'sap');
-            $isFacilityTech = str_contains($techDept, 'facility') || str_contains($techDept, 'facilities') || str_contains($techDept, 'maintenance') || str_contains($techDept, 'general') || str_contains($techDept, 'workplace') || str_contains($techName, 'facility') || str_contains($techEmail, 'facility');
-
             $category = $ticket->support_category ?? 'general';
-            if ($category === 'sap' && ! $isSapTech) {
-                return response()->json(['message' => 'This technician does not belong to the SAP support team.'], 422);
-            }
-            if ($category === 'it_support' && ($isSapTech || $isFacilityTech)) {
-                return response()->json(['message' => 'This technician does not belong to the IT Support team.'], 422);
-            }
-            if ($category === 'general' && $isSapTech) {
-                return response()->json(['message' => 'This technician belongs to the SAP team and cannot be assigned to Facility/General tickets.'], 422);
+            $techCategory = $technician->support_category;
+
+            if ($techCategory) {
+                if ($techCategory !== $category) {
+                    $teamName = match ($category) {
+                        'sap' => 'System & ERP support team',
+                        'it_support' => 'IT Support team',
+                        default => 'Facility / General support team',
+                    };
+
+                    return response()->json([
+                        'message' => "This technician does not belong to the {$teamName}.",
+                    ], 422);
+                }
+            } else {
+                // Legacy fallback when technician.support_category is null
+                $techDept = strtolower($technician->department ?? '');
+                $techName = strtolower($technician->name ?? '');
+                $techEmail = strtolower($technician->email ?? '');
+                $isSapTech = str_contains($techDept, 'sap') || str_contains($techDept, 'erp') || str_contains($techName, 'sap') || str_contains($techEmail, 'sap');
+                $isFacilityTech = str_contains($techDept, 'facility') || str_contains($techDept, 'facilities') || str_contains($techDept, 'maintenance') || str_contains($techDept, 'general') || str_contains($techDept, 'workplace') || str_contains($techName, 'facility') || str_contains($techEmail, 'facility');
+
+                if ($category === 'sap' && ! $isSapTech) {
+                    return response()->json(['message' => 'This technician does not belong to the SAP support team.'], 422);
+                }
+                if ($category === 'it_support' && ($isSapTech || $isFacilityTech)) {
+                    return response()->json(['message' => 'This technician does not belong to the IT Support team.'], 422);
+                }
+                if ($category === 'general' && $isSapTech) {
+                    return response()->json(['message' => 'This technician belongs to the SAP team and cannot be assigned to Facility/General tickets.'], 422);
+                }
             }
         }
 

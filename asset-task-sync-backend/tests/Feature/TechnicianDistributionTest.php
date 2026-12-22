@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Asset;
+use App\Models\MaintenanceTicket;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -18,6 +21,9 @@ class TechnicianDistributionTest extends TestCase
         foreach (['super_admin', 'admin', 'technician', 'requester'] as $role) {
             Role::firstOrCreate(['name' => $role]);
         }
+        $managePerm = Permission::firstOrCreate(['name' => 'manage tickets']);
+        Role::findByName('admin')->givePermissionTo($managePerm);
+        Role::findByName('super_admin')->givePermissionTo($managePerm);
     }
 
     private function createUserWithRole(string $name, string $email, string $role, ?string $category = null): array
@@ -99,5 +105,48 @@ class TechnicianDistributionTest extends TestCase
         ]);
 
         $response->assertForbidden();
+    }
+
+    public function test_erp_manager_can_assign_ticket_to_distributed_sap_technician(): void
+    {
+        [$erpManager, $erpManagerProfile] = $this->createUserWithRole('ERP Manager', 'erp@example.com', 'admin', 'sap');
+        [$requester, $requesterProfile] = $this->createUserWithRole('Staff', 'staff@example.com', 'requester', null);
+        // Name/email do not contain "sap" or "erp" — only support_category is 'sap'
+        [, $sapTechProfile] = $this->createUserWithRole('Dawit Tadesse', 'dawit@example.com', 'technician', 'sap');
+        [, $itTechProfile] = $this->createUserWithRole('Biniyam Alemu', 'biniyam@example.com', 'technician', 'it_support');
+
+        $asset = Asset::create([
+            'name' => 'ERP Workstation',
+            'type' => 'computer',
+            'serial_number' => 'SN-ERP-001',
+            'purchase_date' => now()->toDateString(),
+            'location' => 'HQ',
+            'status' => 'active',
+        ]);
+
+        $ticket = MaintenanceTicket::create([
+            'asset_id' => $asset->id,
+            'title' => 'ERP Login Issue',
+            'description' => 'Cannot open SAP module',
+            'type' => 'repair',
+            'priority' => 'high',
+            'status' => 'approved',
+            'scheduled_date' => now()->addDay()->toDateString(),
+            'support_category' => 'sap',
+            'requester_id' => $requesterProfile->id,
+            'assigned_manager_id' => $erpManagerProfile->id,
+        ]);
+
+        // Assigning IT technician to SAP ticket must fail with 422
+        $failRes = $this->actingAs($erpManager)->postJson("/api/maintenance-tickets/{$ticket->id}/assign", [
+            'assigned_technician_id' => $itTechProfile->id,
+        ]);
+        $failRes->assertStatus(422);
+
+        // Assigning distributed SAP technician must succeed
+        $okRes = $this->actingAs($erpManager)->postJson("/api/maintenance-tickets/{$ticket->id}/assign", [
+            'assigned_technician_id' => $sapTechProfile->id,
+        ]);
+        $okRes->assertOk()->assertJsonPath('assigned_technician_id', $sapTechProfile->id);
     }
 }
