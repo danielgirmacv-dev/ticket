@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Profile;
 use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProfileController extends Controller
 {
@@ -117,24 +118,18 @@ class ProfileController extends Controller
                                     });
                             });
                         } else {
-                            // it_support — everything that isn't sap or general
+                            // it_support — explicit IT category or legacy IT department keywords;
+                            // technicians with null support_category and no IT keywords remain unassigned until distributed by Super Admin.
                             $cat->orWhere(function ($kw) {
                                 $kw->whereNull('support_category')
                                     ->where(function ($sub) {
-                                        $sub->whereNull('department')
-                                            ->orWhere(function ($inner) {
-                                                $inner->where('department', 'not like', '%sap%')
-                                                      ->where('department', 'not like', '%erp%')
-                                                      ->where('department', 'not like', '%facility%')
-                                                      ->where('department', 'not like', '%facilities%')
-                                                      ->where('department', 'not like', '%maintenance%')
-                                                      ->where('department', 'not like', '%workplace%');
-                                            });
-                                    })
-                                    ->where('name', 'not like', '%sap%')
-                                    ->where('email', 'not like', '%sap%')
-                                    ->where('name', 'not like', '%facility%')
-                                    ->where('email', 'not like', '%facility%');
+                                        $sub->where('department', 'like', '%it %')
+                                            ->orWhere('department', 'like', '%it_support%')
+                                            ->orWhere('department', '=', 'IT')
+                                            ->orWhere('department', 'like', '%helpdesk%')
+                                            ->orWhere('department', 'like', '%network%')
+                                            ->orWhere('department', 'like', '%hardware%');
+                                    });
                             });
                         }
                     });
@@ -264,6 +259,58 @@ class ProfileController extends Controller
         ActivityLogger::log('updated', 'User', $profile->user_id, "Updated role to {$validated['role']} for user: {$profile->name}");
 
         return response()->json(['message' => 'Role updated successfully']);
+    }
+
+    /**
+     * Super Admin only: batch-distribute registered technicians (or promote & assign registered users)
+     * to manager domains (it_support, sap, general) or return them to the unassigned pool.
+     */
+    public function distributeTechnicians(Request $request)
+    {
+        if (! auth()->user()->hasRole('super_admin')) {
+            return response()->json(['message' => 'Only super admins can distribute technicians across managers.'], 403);
+        }
+
+        $validated = $request->validate([
+            'assignments' => 'required|array|min:1',
+            'assignments.*.profile_id' => 'required|exists:profiles,id',
+            'assignments.*.support_category' => 'nullable|in:it_support,sap,general',
+            'assignments.*.promote_to_technician' => 'sometimes|boolean',
+        ]);
+
+        $updatedCount = 0;
+
+        DB::transaction(function () use ($validated, &$updatedCount) {
+            foreach ($validated['assignments'] as $item) {
+                $profile = Profile::with('user.roles')->find($item['profile_id']);
+                if (! $profile || ! $profile->user) {
+                    continue;
+                }
+
+                // Never alter manager or super_admin roles via technician distribution
+                if ($profile->user->hasAnyRole(['admin', 'super_admin'])) {
+                    continue;
+                }
+
+                if (! empty($item['promote_to_technician']) && ! $profile->user->hasRole('technician')) {
+                    $profile->user->syncRoles(['technician']);
+                }
+
+                $profile->update([
+                    'support_category' => $item['support_category'] ?? null,
+                ]);
+
+                $updatedCount++;
+            }
+        });
+
+        MaintenanceTicketController::forgetRoutingCache();
+        ActivityLogger::log('updated', 'Profile', 'batch', "Distributed {$updatedCount} technician(s) across manager teams");
+
+        return response()->json([
+            'message' => "Updated {$updatedCount} technician assignment(s).",
+            'updated_count' => $updatedCount,
+        ]);
     }
 
     /**

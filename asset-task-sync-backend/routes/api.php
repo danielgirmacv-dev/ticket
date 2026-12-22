@@ -87,6 +87,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('notifications', NotificationController::class);
 
     // Profiles
+    Route::post('/profiles/distribute-technicians', [ProfileController::class, 'distributeTechnicians']);
     Route::apiResource('profiles', ProfileController::class)->only(['index', 'show', 'update', 'destroy']);
     Route::patch('/profiles/{profile}/role', [ProfileController::class, 'updateRole']);
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);

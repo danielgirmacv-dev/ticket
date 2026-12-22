@@ -24,6 +24,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useUsers, useCreateUser, useUpdateUserRole, useAdminResetPassword, AppRole, UserWithRole } from '@/hooks/useUsers';
+import { DistributeTechniciansDialog } from '@/components/users/DistributeTechniciansDialog';
 import { useLocations } from '@/hooks/useLocations';
 import { useDepartments } from '@/hooks/useDepartments';
 import { useAuth } from '@/hooks/useAuth';
@@ -108,6 +109,9 @@ const categoryBadge = (cat?: string | null) => {
   if (cat === 'general') {
     return { label: 'Facility', icon: '🏢', className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' };
   }
+  if (cat === 'unassigned') {
+    return { label: 'Unassigned', icon: '⏳', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30' };
+  }
   return null;
 };
 
@@ -171,6 +175,7 @@ const Users = () => {
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [techWorkloadFilter, setTechWorkloadFilter] = useState<'all' | 'available' | 'assigned'>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isDistributeDialogOpen, setIsDistributeDialogOpen] = useState(false);
   const [selectedUserForSheet, setSelectedUserForSheet] = useState<UserWithRole | null>(null);
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -1061,6 +1066,19 @@ const Users = () => {
               </DialogContent>
             </Dialog>
 
+            {/* Super Admin: Distribute Technicians to Managers */}
+            {isSuperAdmin && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 text-xs border-primary/30 text-primary hover:bg-primary/10"
+                onClick={() => setIsDistributeDialogOpen(true)}
+              >
+                <Wrench className="h-3.5 w-3.5 mr-1.5" />
+                Distribute Technicians
+              </Button>
+            )}
+
             {/* Add User Dialog */}
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
@@ -1142,12 +1160,14 @@ const Users = () => {
                     </div>
                   </div>
 
-                  {/* Support Category — only visible when creating an admin/manager */}
-                  {newUser.role === 'admin' && (
+                  {/* Support Category — visible when Super Admin creates a manager or technician */}
+                  {(newUser.role === 'admin' || (isSuperAdmin && newUser.role === 'technician')) && (
                     <div className="grid gap-2">
                       <Label>
-                        Support Category
-                        <span className="ml-1 text-xs text-amber-500 font-medium">(Required for managers)</span>
+                        {newUser.role === 'technician' ? 'Assign to Manager / Team' : 'Support Category'}
+                        <span className="ml-1 text-xs text-amber-500 font-medium">
+                          ({newUser.role === 'technician' ? 'Determines which manager sees this technician' : 'Required for managers'})
+                        </span>
                       </Label>
                       <Select
                         value={newUser.support_category || 'none'}
@@ -1159,14 +1179,16 @@ const Users = () => {
                           <SelectValue placeholder="Select support category" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">— Not assigned —</SelectItem>
+                          <SelectItem value="none">— Unassigned Pool —</SelectItem>
                           <SelectItem value="it_support">🖥️ IT Support</SelectItem>
                           <SelectItem value="sap">⚙️ System & ERP</SelectItem>
                           <SelectItem value="general">🏢 General / Facility</SelectItem>
                         </SelectContent>
                       </Select>
                       <p className="text-xs text-muted-foreground">
-                        Determines which ticket category routes to this manager.
+                        {newUser.role === 'technician'
+                          ? 'Only the manager of the selected team will see and assign tickets to this technician.'
+                          : 'Determines which ticket category routes to this manager.'}
                       </p>
                     </div>
                   )}
@@ -1248,8 +1270,10 @@ const Users = () => {
                     const roleStyle = roleStyles[user.role];
                     const RoleIcon = roleStyle.icon;
                     const cat = categoryBadge(
-                      (user as any).support_category ||
-                      (isSapEntity(user.department) ? 'sap' : isFacilityEntity(user.department) ? 'general' : 'it_support')
+                      user.role === 'technician'
+                        ? ((user as any).support_category || 'unassigned')
+                        : ((user as any).support_category ||
+                          (isSapEntity(user.department) ? 'sap' : isFacilityEntity(user.department) ? 'general' : 'it_support'))
                     );
                     const isSelf = user.user_id === profile?.user_id || user.id === profile?.id;
                     const initials = (user.name || '').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
@@ -1524,8 +1548,10 @@ const Users = () => {
             const roleStyle = roleStyles[user.role];
             const RoleIcon = roleStyle.icon;
             const cat = categoryBadge(
-              (user as any).support_category ||
-              (isSapEntity(user.department) ? 'sap' : isFacilityEntity(user.department) ? 'general' : 'it_support')
+              user.role === 'technician'
+                ? ((user as any).support_category || 'unassigned')
+                : ((user as any).support_category ||
+                  (isSapEntity(user.department) ? 'sap' : isFacilityEntity(user.department) ? 'general' : 'it_support'))
             );
             const isSelf = user.user_id === profile?.user_id || user.id === profile?.id;
             const initials = (user.name || '').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
@@ -1738,8 +1764,10 @@ const Users = () => {
             const roleStyle = roleStyles[selectedUserForSheet.role];
             const RoleIcon = roleStyle.icon;
             const cat = categoryBadge(
-              (selectedUserForSheet as any).support_category ||
-              (isSapEntity(selectedUserForSheet.department) ? 'sap' : isFacilityEntity(selectedUserForSheet.department) ? 'general' : 'it_support')
+              selectedUserForSheet.role === 'technician'
+                ? ((selectedUserForSheet as any).support_category || 'unassigned')
+                : ((selectedUserForSheet as any).support_category ||
+                  (isSapEntity(selectedUserForSheet.department) ? 'sap' : isFacilityEntity(selectedUserForSheet.department) ? 'general' : 'it_support'))
             );
             const isSelf = selectedUserForSheet.user_id === profile?.user_id || selectedUserForSheet.id === profile?.id;
             const manageable = canManageUser(selectedUserForSheet);
@@ -2055,12 +2083,14 @@ const Users = () => {
                 </SelectContent>
               </Select>
             </div>
-            {/* Support Category — only for manager/admin accounts */}
-            {(editFormData.role === 'admin' || editingUser?.role === 'admin') && (
+            {/* Support Category — visible for manager/admin accounts, and for technicians when Super Admin is editing */}
+            {(editFormData.role === 'admin' || editingUser?.role === 'admin' || (isSuperAdmin && (editFormData.role === 'technician' || editingUser?.role === 'technician'))) && (
               <div>
                 <Label>
-                  Support Category
-                  <span className="ml-1 text-xs text-amber-500 font-medium">(Determines ticket routing)</span>
+                  {editFormData.role === 'technician' ? 'Assigned Manager / Team' : 'Support Category'}
+                  <span className="ml-1 text-xs text-amber-500 font-medium">
+                    ({editFormData.role === 'technician' ? 'Controls which manager sees this technician' : 'Determines ticket routing'})
+                  </span>
                 </Label>
                 <Select
                   value={editFormData.support_category || 'none'}
@@ -2072,7 +2102,7 @@ const Users = () => {
                     <SelectValue placeholder="Select support category" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">— Not assigned —</SelectItem>
+                    <SelectItem value="none">— Unassigned Pool —</SelectItem>
                     <SelectItem value="it_support">🖥️ IT Support</SelectItem>
                     <SelectItem value="sap">⚙️ System & ERP</SelectItem>
                     <SelectItem value="general">🏢 General / Facility</SelectItem>
@@ -2286,6 +2316,14 @@ const Users = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isSuperAdmin && (
+        <DistributeTechniciansDialog
+          open={isDistributeDialogOpen}
+          onOpenChange={setIsDistributeDialogOpen}
+          users={users || []}
+        />
+      )}
     </DashboardLayout>
   );
 };

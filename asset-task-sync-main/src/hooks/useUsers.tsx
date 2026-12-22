@@ -137,3 +137,29 @@ export function useAdminResetPassword() {
   });
 }
 
+export interface TechnicianAssignmentInput {
+  profile_id: string;
+  support_category: 'it_support' | 'sap' | 'general' | null;
+  promote_to_technician?: boolean;
+}
+
+export function useDistributeTechnicians() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (assignments: TechnicianAssignmentInput[]) => {
+      const response = await laravelClient.post('/profiles/distribute-technicians', {
+        assignments,
+      });
+      return response.data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      toast.success(data?.message || 'Technicians distributed successfully');
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, 'Failed to distribute technicians'));
+    },
+  });
+}
+
