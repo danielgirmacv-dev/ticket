@@ -80,28 +80,36 @@ const Tickets = () => {
   }, [tickets]);
 
   const getTechniciansForTicket = (ticket: MaintenanceTicket | null) => {
-    const allTechs = users?.filter(u => u.role === 'technician') || [];
+    const allTechs = users?.filter(
+      u => u.role === 'technician' && u.status !== 'rejected' && u.status !== 'pending'
+    ) || [];
     const isManagerSap = isSapEntity(profile?.department, profile?.name, profile?.email);
+    const managerCategory =
+      profile?.support_category || (isManagerSap ? 'sap' : 'it_support');
+
+    const matchesCategory = (t: (typeof allTechs)[number], targetCategory: string) => {
+      if (t.support_category) {
+        return t.support_category === targetCategory;
+      }
+      // Legacy fallback when support_category is null
+      if (targetCategory === 'sap') {
+        return isSapEntity(t.department, t.name, t.email);
+      }
+      return false;
+    };
 
     let filtered = allTechs;
     if (!ticket) {
-      if (isManagerSap) {
-        filtered = allTechs.filter(t => isSapEntity(t.department, t.name, t.email));
-      } else if (role === 'admin') {
-        filtered = allTechs.filter(t => !isSapEntity(t.department, t.name, t.email));
+      if (role === 'admin') {
+        filtered = allTechs.filter(t => matchesCategory(t, managerCategory));
       }
     } else {
-      const category = ticket.support_category || (isManagerSap ? 'sap' : 'it_support');
-      if (category === 'sap') {
-        filtered = allTechs.filter(t => isSapEntity(t.department, t.name, t.email));
-      } else if (category === 'it_support') {
-        filtered = allTechs.filter(t => !isSapEntity(t.department, t.name, t.email));
-      } else {
-        if (isManagerSap) {
-          filtered = allTechs.filter(t => isSapEntity(t.department, t.name, t.email));
-        } else if (role === 'admin') {
-          filtered = allTechs.filter(t => !isSapEntity(t.department, t.name, t.email));
-        }
+      const category = ticket.support_category || managerCategory;
+      if (role === 'admin') {
+        filtered = allTechs.filter(t => matchesCategory(t, managerCategory));
+      } else if (category) {
+        const categoryTechs = allTechs.filter(t => matchesCategory(t, category));
+        filtered = categoryTechs.length > 0 ? categoryTechs : allTechs;
       }
     }
 
