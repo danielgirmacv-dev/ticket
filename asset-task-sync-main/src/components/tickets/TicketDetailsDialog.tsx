@@ -673,7 +673,12 @@ export function TicketDetailsDialog({ ticket, open, onOpenChange, technicians = 
                 </DialogContent>
             </Dialog>
 
-            <EditTicketDialog ticket={ticket} open={showEditDialog} onOpenChange={setShowEditDialog} />
+            <EditTicketDialog
+                ticket={ticket}
+                open={showEditDialog}
+                onOpenChange={setShowEditDialog}
+                technicians={technicians}
+            />
 
             {/* Transfer Department Dialog */}
             <Dialog open={showTransferDialog} onOpenChange={setShowTransferDialog}>

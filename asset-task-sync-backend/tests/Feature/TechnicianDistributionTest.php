@@ -149,4 +149,48 @@ class TechnicianDistributionTest extends TestCase
         ]);
         $okRes->assertOk()->assertJsonPath('assigned_technician_id', $sapTechProfile->id);
     }
+
+    public function test_editing_ticket_updates_assigned_technician_with_domain_check(): void
+    {
+        [$erpManager, $erpManagerProfile] = $this->createUserWithRole('ERP Manager', 'erp@example.com', 'admin', 'sap');
+        [, $requesterProfile] = $this->createUserWithRole('Staff', 'staff@example.com', 'requester', null);
+        [, $sapTechProfile] = $this->createUserWithRole('Dawit Tadesse', 'dawit@example.com', 'technician', 'sap');
+        [, $itTechProfile] = $this->createUserWithRole('Biniyam Alemu', 'biniyam@example.com', 'technician', 'it_support');
+
+        $asset = Asset::create([
+            'name' => 'ERP Server',
+            'type' => 'server',
+            'serial_number' => 'SN-ERP-002',
+            'purchase_date' => now()->toDateString(),
+            'location' => 'HQ',
+            'status' => 'active',
+        ]);
+
+        $ticket = MaintenanceTicket::create([
+            'asset_id' => $asset->id,
+            'title' => 'ERP Report Slow',
+            'description' => 'Reports timing out',
+            'type' => 'maintenance',
+            'priority' => 'medium',
+            'status' => 'approved',
+            'scheduled_date' => now()->addDay()->toDateString(),
+            'support_category' => 'sap',
+            'requester_id' => $requesterProfile->id,
+            'assigned_manager_id' => $erpManagerProfile->id,
+        ]);
+
+        // Editing with IT technician on SAP ticket must fail with 422
+        $failRes = $this->actingAs($erpManager)->putJson("/api/maintenance-tickets/{$ticket->id}", [
+            'assigned_technician_id' => $itTechProfile->id,
+        ]);
+        $failRes->assertStatus(422);
+
+        // Editing with SAP technician succeeds and transitions approved -> assigned
+        $okRes = $this->actingAs($erpManager)->putJson("/api/maintenance-tickets/{$ticket->id}", [
+            'assigned_technician_id' => $sapTechProfile->id,
+        ]);
+        $okRes->assertOk()
+            ->assertJsonPath('assigned_technician_id', $sapTechProfile->id)
+            ->assertJsonPath('status', 'assigned');
+    }
 }

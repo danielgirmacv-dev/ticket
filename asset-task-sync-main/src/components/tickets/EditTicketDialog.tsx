@@ -16,22 +16,28 @@ import { Switch } from '@/components/ui/switch';
 import { MaintenanceTicket } from '@/integrations/laravel/client';
 import { useUpdateTicket } from '@/hooks/useTickets';
 import { useAssets } from '@/hooks/useAssets';
+import { useAuth } from '@/hooks/useAuth';
+import { AssignableTechnician } from '@/components/tickets/AssignTechnicianDialog';
 
 interface EditTicketDialogProps {
     ticket: MaintenanceTicket | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    technicians?: AssignableTechnician[];
 }
 
-export function EditTicketDialog({ ticket, open, onOpenChange }: EditTicketDialogProps) {
+export function EditTicketDialog({ ticket, open, onOpenChange, technicians = [] }: EditTicketDialogProps) {
     const updateTicket = useUpdateTicket();
     const { data: assets } = useAssets();
+    const { role } = useAuth();
+    const canAssignTechnician = role === 'admin' || role === 'super_admin';
     const [form, setForm] = useState({
         title: '',
         description: '',
         type: 'maintenance' as MaintenanceTicket['type'],
         priority: 'medium' as MaintenanceTicket['priority'],
         asset_id: '',
+        assigned_technician_id: 'unassigned',
         scheduled_date: '',
         is_recurring: false,
         recurring_interval: '' as MaintenanceTicket['recurring_interval'] | '',
@@ -45,6 +51,7 @@ export function EditTicketDialog({ ticket, open, onOpenChange }: EditTicketDialo
                 type: ticket.type,
                 priority: ticket.priority,
                 asset_id: ticket.asset_id,
+                assigned_technician_id: ticket.assigned_technician_id || 'unassigned',
                 scheduled_date: ticket.scheduled_date?.slice(0, 16) || '',
                 is_recurring: ticket.is_recurring,
                 recurring_interval: ticket.recurring_interval || '',
@@ -61,6 +68,12 @@ export function EditTicketDialog({ ticket, open, onOpenChange }: EditTicketDialo
             type: form.type,
             priority: form.priority,
             asset_id: form.asset_id,
+            ...(canAssignTechnician
+                ? {
+                    assigned_technician_id:
+                        form.assigned_technician_id === 'unassigned' ? null : form.assigned_technician_id,
+                }
+                : {}),
             scheduled_date: form.scheduled_date,
             is_recurring: form.is_recurring,
             recurring_interval: form.is_recurring && form.recurring_interval ? form.recurring_interval : null,
@@ -122,6 +135,30 @@ export function EditTicketDialog({ ticket, open, onOpenChange }: EditTicketDialo
                             </SelectContent>
                         </Select>
                     </div>
+                    {canAssignTechnician && (
+                        <div className="grid gap-2">
+                            <Label>Assigned Technician</Label>
+                            <Select
+                                value={form.assigned_technician_id}
+                                onValueChange={(v) => setForm({ ...form, assigned_technician_id: v })}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select technician" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="unassigned">— Unassigned —</SelectItem>
+                                    {technicians.map((tech) => {
+                                        const activeCount = tech.active_assigned_tickets_count ?? 0;
+                                        return (
+                                            <SelectItem key={tech.id} value={tech.id}>
+                                                {tech.name} ({activeCount === 0 ? 'Available' : `${activeCount} active`})
+                                            </SelectItem>
+                                        );
+                                    })}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    )}
                     <div className="grid gap-2">
                         <Label>Scheduled Date</Label>
                         <Input type="datetime-local" value={form.scheduled_date} onChange={(e) => setForm({ ...form, scheduled_date: e.target.value })} />
